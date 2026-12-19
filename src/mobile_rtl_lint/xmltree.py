@@ -50,4 +50,6 @@ def parse(data):
         parser.Parse(data, True)
     except expat.ExpatError as error:
         raise XMLError(expat.ErrorString(error.code), error.lineno)
+    except (LookupError, ValueError) as error:
+        raise XMLError(str(error), 1)
     return root.children[0]

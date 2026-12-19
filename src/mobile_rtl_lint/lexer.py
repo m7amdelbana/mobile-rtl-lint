@@ -37,6 +37,7 @@ class Source:
                     chars[index] = " "
         self.code = "".join(chars)
         self._drop_previews()
+        self.code_lines = self.code.split("\n")
         self._starts = [0] + [m.end() for m in re.finditer("\n", text)]
 
     def line(self, offset):

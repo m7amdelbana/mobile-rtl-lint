@@ -71,7 +71,11 @@ def main(argv=None):
         return 2
 
     project = Project(arguments.path, config)
-    findings = project.run()
+    try:
+        findings = project.run()
+    except OSError as error:
+        print(f"mobile-rtl-lint: {error}", file=sys.stderr)
+        return 2
     if arguments.write_baseline:
         try:
             with open(arguments.write_baseline, "w", encoding="utf-8") as handle:

@@ -172,7 +172,7 @@ phoneField.textAlignment = .left // rtl-lint:ignore text-alignment
 | `rtl-lint:ignore-next-line` | The line after it |
 | `rtl-lint:ignore-file` | The whole file |
 
-Add one or more rule names, separated by commas, or leave them out to skip every rule. Android layouts can also use `tools:ignore="RtlHardcoded"` and `tools:ignore="HardcodedText"`. String Catalogs can't hold comments, so use `ignoreKeys` for those.
+Add one or more rule names, separated by commas, or leave them out to skip every rule. Android layouts can also use `tools:ignore="RtlHardcoded"` and `tools:ignore="HardcodedText"`, which cover child views too. String Catalogs can't hold comments, so use `ignoreKeys` for those.
 
 ## Command options
 
@@ -198,6 +198,8 @@ It complements a real check in Arabic on a device; it doesn't replace one.
 ## Similar tools
 
 [Locheck](https://github.com/Asana/locheck) checks keys and placeholders in iOS and Android translations. This project adds right-to-left layout, icon and Arabic text checks.
+
+Building for the web? See [web-rtl-lint](https://github.com/m7amdelbana/web-rtl-lint), the sister project.
 
 ## Contributing
 

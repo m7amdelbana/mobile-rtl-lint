@@ -16,7 +16,10 @@ _IGNORE = re.compile(r"rtl-lint:ignore(-next-line|-file)?(?![\w-])[ \t]*([a-z][a
 
 
 def _files(root, config):
-    for folder, folders, names in os.walk(root):
+    def stop(error):
+        raise error
+
+    for folder, folders, names in os.walk(root, onerror=stop):
         relative = os.path.relpath(folder, root)
         prefix = "" if relative == "." else relative.replace(os.sep, "/") + "/"
         folders[:] = sorted(

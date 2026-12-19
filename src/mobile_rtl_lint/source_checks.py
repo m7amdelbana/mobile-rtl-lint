@@ -104,7 +104,7 @@ def _is_harmless(source, offset, line):
     def normalized(text):
         return re.sub(r"[\s,;-]|\.isActive=true", "", text)
 
-    lines = source.code.split("\n")
+    lines = source.code_lines
     current = lines[line - 1]
     opposite = normalized(re.sub("left|right|Left|Right", lambda m: _SWAP[m.group()], current))
     if opposite == normalized(current):
@@ -159,6 +159,14 @@ def _attribute_line(lines, start, name):
     return start
 
 
+def _with_ignores(node, inherited=frozenset()):
+    """Yields every element with the Android Lint checks ignored on it or on a parent."""
+    ignored = inherited | {name.strip() for name in node.attrs.get("tools:ignore", "").split(",")}
+    yield node, ignored
+    for child in node.children:
+        yield from _with_ignores(child, ignored)
+
+
 def check_android_xml(path, data):
     try:
         root = xmltree.parse(data)
@@ -178,10 +186,9 @@ def check_android_xml(path, data):
                 yield Finding("physical-layout", path, items[name].line, f"use {_logical(name)} instead of {name}", subject)
         return
 
-    for node in root.walk():
-        ignored = node.attrs.get("tools:ignore", "")
+    for node, ignored in _with_ignores(root):
         identity = node.attrs.get("android:id", node.name)
-        if "RtlHardcoded" not in ignored:
+        if not ignored & {"RtlHardcoded", "all"}:
             for name in _physical(node.attrs):
                 yield report(
                     "physical-layout", node, name, f"use {_logical(name)} instead of {name}", f"{identity} {name}"
@@ -194,7 +201,7 @@ def check_android_xml(path, data):
                     yield report(
                         "physical-layout", node, name, f'use {name}="{better}" instead of "{side}"', f"{identity} {name}"
                     )
-        if "HardcodedText" not in ignored:
+        if not ignored & {"HardcodedText", "all"}:
             for name in _TEXT_ATTRIBUTES:
                 value = node.attrs.get(name, "")
                 if value[:1] not in ("@", "?") and _WORD.search(value) and not _NOT_TEXT.match(value):

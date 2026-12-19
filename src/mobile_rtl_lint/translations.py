@@ -39,10 +39,12 @@ class Translations:
         self._apple = defaultdict(lambda: defaultdict(list))
         self._android = defaultdict(lambda: defaultdict(list))
         self._android_skipped = defaultdict(set)
+        self._broken = set()
 
     def add(self, path, read):
-        folder, name = os.path.split(path)
-        stem, extension = os.path.splitext(name)
+        folder, filename = os.path.split(path)
+        stem, extension = os.path.splitext(filename)
+        group = name = None
         try:
             if extension == ".xcstrings":
                 source, tables, skipped = resources.read_xcstrings(path, read())
@@ -56,16 +58,19 @@ class Translations:
                     return
                 reader = resources.read_strings if extension == ".strings" else resources.read_stringsdict
                 language = _language(lproj[: -len(".lproj")])
-                self._apple[os.path.join(parent, stem)][language] += reader(path, read())
+                group, name = self._apple[os.path.join(parent, stem)], language
+                group[name] += reader(path, read())
             elif extension == ".xml":
                 parent, values = os.path.split(folder)
                 qualifier = values[len("values") :].lstrip("-")
                 if stem.lower() == "donottranslate":
                     return
+                group, name = self._android[parent], _language(qualifier) or "base"
                 entries, skipped = resources.read_android(path, read())
-                self._android[parent][_language(qualifier) or "base"] += entries
+                group[name] += entries
                 self._android_skipped[_module(parent)] |= skipped
         except resources.ParseError as error:
+            self._broken.add((id(group), name))
             self.findings.append(Finding("parse-error", path, error.line, str(error), str(error)))
 
     def run(self):
@@ -100,7 +105,8 @@ class Translations:
                 _matches(language, wanted) for wanted in [self.config.base, "Base", *self.config.targets]
             ):
                 self._check_file(entries)
-        if not base:
+        broken = {name for key, name in self._broken if key == id(group)}
+        if not base or broken & {"base", self.config.base, "Base"}:
             return
         base_by_key = {}
         for entry in sorted(base, key=lambda item: bool(item.plurals)):
@@ -110,7 +116,9 @@ class Translations:
         for wanted in self.config.targets:
             regional = [name for name in group if name != "base" and _matches(name, wanted)]
             target = [entry for name in regional for entry in group[name]]
-            self._check_missing(wanted, base_by_key, target, platform, translated)
+            exists = bool(regional if platform == "ios" else target)
+            if not broken & set(regional):
+                self._check_missing(wanted, base_by_key, target, exists, platform, translated)
             for entry in target:
                 if self.config.ignores_key(entry.key) or entry.key in skipped:
                     continue
@@ -143,7 +151,7 @@ class Translations:
             elif any("\uFE70" <= char <= "\uFEFC" for text in entry.texts() for char in text):
                 self.findings += arabic.check(entry, self.config)
 
-    def _check_missing(self, language, base, target, platform, translated):
+    def _check_missing(self, language, base, target, exists, platform, translated):
         present = {entry.key for entry in target}
         for name, keys in (translated or {}).items():
             if name != "base" and _matches(name, language):
@@ -153,7 +161,7 @@ class Translations:
             for key, entry in base.items()
             if key not in present and not (platform == "android" and _needs_no_translation(entry))
         ]
-        if missing and not target:
+        if missing and not exists:
             first = missing[0]
             count = f"{len(missing)} string{'s' if len(missing) > 1 else ''}"
             self.findings.append(

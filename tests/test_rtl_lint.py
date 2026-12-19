@@ -302,6 +302,13 @@ class AndroidSourceTests(ProjectCase):
         self.assertEqual(self.layout('android:paddingLeft="8dp" android:paddingRight="8dp"'), [])
         self.assertEqual(self.layout('android:paddingLeft="8dp" tools:ignore="RtlHardcoded"'), [])
 
+    def test_ignores_are_inherited(self):
+        child = '<TextView android:paddingLeft="8dp" android:text="Save"/>'
+        self.write("app/src/main/res/layout/a.xml", f'<View {NS} tools:ignore="RtlHardcoded, HardcodedText">{child}</View>')
+        self.assertEqual(self.rules(), [])
+        self.write("app/src/main/res/layout/a.xml", f'<View {NS}><View tools:ignore="all"/>{child}</View>')
+        self.assertEqual(self.rules(), ["hardcoded-text", "physical-layout"])
+
     def test_layout_text(self):
         self.assertEqual(self.layout('android:text="Save"'), ["hardcoded-text"])
         self.assertEqual(self.layout('android:text="@string/save" tools:text="Save"'), [])
@@ -363,6 +370,28 @@ class RobustnessTests(ProjectCase):
     def test_unexpected_catalog_shape_is_reported(self):
         self.write("App/Localizable.xcstrings", '{"sourceLanguage": "en", "strings": {"a": []}}')
         self.assertEqual(self.rules(), ["parse-error"])
+
+    def test_damaged_translation_is_reported_once(self):
+        self.ios('"a" = "One";\n"b" = "Two";', '"a" = "واحد"\n"b" = "اثنان";')
+        self.assertEqual(self.rules(), ["parse-error"])
+        self.ios('"a" = "One"\n"b" = "Two";', '"a" = "واحد";')
+        self.assertEqual(self.rules(), ["parse-error"])
+
+    def test_empty_translation_file(self):
+        self.ios('"a" = "One";\n"b" = "Two";', "")
+        self.assertEqual(self.rules(), ["missing-key", "missing-key"])
+
+    def test_unknown_xml_encoding(self):
+        self.write("app/src/main/res/values/strings.xml", '<?xml version="1.0" encoding="nope"?><resources/>')
+        self.assertEqual(self.rules(), ["parse-error"])
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs file permissions")
+    def test_unreadable_file_gives_a_clear_error(self):
+        self.write("App/A.swift", "x")
+        os.chmod(os.path.join(self.root, "App/A.swift"), 0)
+        code, _, errors = self.cli()
+        self.assertEqual(code, 2)
+        self.assertIn("A.swift", errors)
 
     def test_unwritable_baseline(self):
         code, _, errors = self.cli("--write-baseline", os.path.join(self.root, "absent/baseline.json"))
