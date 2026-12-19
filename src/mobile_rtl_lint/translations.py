@@ -45,7 +45,8 @@ class Translations:
         stem, extension = os.path.splitext(name)
         try:
             if extension == ".xcstrings":
-                source, tables, _ = resources.read_xcstrings(path, read())
+                source, tables, skipped = resources.read_xcstrings(path, read())
+                self.keys |= skipped
                 group = self._apple[path]
                 for language, entries in tables.items():
                     group["base" if language == source else _language(language)] += entries
@@ -123,6 +124,8 @@ class Translations:
     def _check_file(self, entries):
         seen = {}
         for entry in entries:
+            if self.config.ignores_key(entry.key):
+                continue
             identity = (entry.path, entry.key)
             if identity in seen:
                 first = seen[identity]

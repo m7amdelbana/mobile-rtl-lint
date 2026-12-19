@@ -15,12 +15,12 @@ class ParseError(Exception):
 
 
 def decode(data):
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        return data.decode("utf-16")
     try:
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return data.decode("utf-16")
         return data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise ParseError("not valid UTF-8", data[: error.start].count(b"\n") + 1)
+        raise ParseError(f"not valid {error.encoding.upper()}", data[: error.start].count(b"\n") + 1)
 
 
 _SKIP = re.compile(r"(?:\s+|//[^\n]*|/\*.*?\*/)+", re.S)
@@ -40,7 +40,10 @@ def unescape(text):
 
 def read_strings(path, data):
     if data.startswith(b"bplist"):
-        return [Entry(k, path, 1, str(v)) for k, v in plistlib.loads(data).items()]
+        try:
+            return [Entry(k, path, 1, str(v)) for k, v in plistlib.loads(data).items()]
+        except Exception as error:
+            raise ParseError(f"invalid property list: {error}")
     text = decode(data)
     entries = []
     position, line, counted = 0, 1, 0
@@ -125,17 +128,17 @@ def _catalog_lines(text):
     return lines
 
 
-def _catalog_forms(node):
-    """Returns (value, plural forms) for a localization, ignoring units still marked new."""
+def _catalog_forms(node, is_source=False):
+    """Returns (value, plural forms). A translation still marked new doesn't count."""
     unit = node.get("stringUnit")
     if unit:
-        return (None if unit.get("state") == "new" else unit.get("value")), {}
+        return (None if unit.get("state") == "new" and not is_source else unit.get("value")), {}
     variations = node.get("variations", {})
     if "plural" in variations:
-        forms = {c: _catalog_forms(v)[0] for c, v in variations["plural"].items()}
+        forms = {c: _catalog_forms(v, is_source)[0] for c, v in variations["plural"].items()}
         return None, {c: v for c, v in forms.items() if v is not None}
     for device in variations.get("device", {}).values():
-        return _catalog_forms(device)
+        return _catalog_forms(device, is_source)
     return None, {}
 
 
@@ -143,10 +146,13 @@ def read_xcstrings(path, data):
     """Returns (source language, {language: entries}, untranslatable keys)."""
     text = decode(data)
     try:
-        catalog = json.loads(text)
-        source, strings = catalog["sourceLanguage"], catalog["strings"]
-    except (ValueError, KeyError, TypeError) as error:
+        return _catalog_tables(path, text, json.loads(text))
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise ParseError(f"invalid String Catalog: {error}", getattr(error, "lineno", 1))
+
+
+def _catalog_tables(path, text, catalog):
+    source, strings = catalog["sourceLanguage"], catalog["strings"]
     lines = _catalog_lines(text)
     tables, skipped = {source: []}, set()
     for key, body in strings.items():
@@ -156,12 +162,13 @@ def read_xcstrings(path, data):
         localizations = dict(body.get("localizations", {}))
         localizations.setdefault(source, {"stringUnit": {"value": key}})
         for language, node in localizations.items():
-            value, forms = _catalog_forms(node)
+            is_source = language == source
+            value, forms = _catalog_forms(node, is_source)
             entry = Entry(key, path, lines.get(key, 1), value)
             if forms:
                 entry.plurals[""] = forms
             for name, substitution in node.get("substitutions", {}).items():
-                entry.plurals[name] = _catalog_forms(substitution)[1]
+                entry.plurals[name] = _catalog_forms(substitution, is_source)[1]
             if value is not None or entry.plurals:
                 tables.setdefault(language, []).append(entry)
     return source, tables, skipped

@@ -1,6 +1,7 @@
 import json
 from collections import Counter
 from itertools import groupby
+from urllib.parse import quote
 
 from . import __version__
 from .model import ERROR, RULES, WARNING
@@ -75,7 +76,7 @@ def sarif(findings, scanned, prefix=""):
             "locations": [
                 {
                     "physicalLocation": {
-                        "artifactLocation": {"uri": prefix + f.path},
+                        "artifactLocation": {"uri": quote(prefix + f.path)},
                         "region": {"startLine": f.line},
                     }
                 }

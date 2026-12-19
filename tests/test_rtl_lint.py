@@ -349,6 +349,84 @@ class LexerTests(unittest.TestCase):
         self.assertIn("let e = 1", source.code)
 
 
+class RobustnessTests(ProjectCase):
+    def test_broken_symlink_is_skipped(self):
+        self.ios('"a" = "Yes";', '"a" = "نعم";')
+        os.symlink("/nowhere/at/all.swift", os.path.join(self.root, "App/Gone.swift"))
+        os.symlink("/nowhere/at/all.strings", os.path.join(self.root, "App/en.lproj/Gone.strings"))
+        self.assertEqual(self.rules(), [])
+
+    def test_damaged_files_are_reported(self):
+        self.ios(b"bplist00garbage", b"\xff\xfe\x00")
+        self.assertEqual(self.rules(), ["parse-error", "parse-error"])
+
+    def test_unexpected_catalog_shape_is_reported(self):
+        self.write("App/Localizable.xcstrings", '{"sourceLanguage": "en", "strings": {"a": []}}')
+        self.assertEqual(self.rules(), ["parse-error"])
+
+    def test_unwritable_baseline(self):
+        code, _, errors = self.cli("--write-baseline", os.path.join(self.root, "absent/baseline.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("baseline.json", errors)
+
+
+class ReviewTests(ProjectCase):
+    def catalog(self, strings):
+        self.write("App/Localizable.xcstrings", json.dumps({"sourceLanguage": "en", "strings": strings}, ensure_ascii=False))
+
+    def test_catalog_source_text_marked_new(self):
+        def unit(value, state):
+            return {"stringUnit": {"state": state, "value": value}}
+
+        both = {"en": unit("%1$@ and %2$@", "new"), "ar": unit("%1$@ و%2$d", "translated")}
+        self.catalog({"k": {"localizations": both}, "Yes": {"localizations": {"ar": unit("نعم", "translated")}}})
+        self.assertEqual(self.rules(), ["placeholder-mismatch"])
+
+    def test_untranslatable_catalog_key_is_not_hardcoded(self):
+        self.catalog({"Brand Name": {"shouldTranslate": False}})
+        self.write("App/A.swift", 'Text("Brand Name")')
+        self.assertEqual(self.rules(), [])
+
+    def test_percent_sign_in_swiftui_text(self):
+        self.ios('"Save 50%% now" = "Save 50%% now";', '"Save 50%% now" = "وفر 50%% الآن";')
+        self.write("App/A.swift", 'Text("Save 50% now")')
+        self.assertEqual(self.rules(), [])
+
+    def test_percent_followed_by_a_word(self):
+        self.ios('"a" = "Get 50%-off or 20%off";', '"a" = "خصم 50% أو 20%";')
+        self.assertEqual(self.rules(), [])
+        self.ios('"a" = "%.1fkm in %dmin";', '"a" = "%.1f كم في %d د";')
+        self.assertEqual(self.rules(), [])
+
+    def test_ignored_keys_skip_every_translation_rule(self):
+        self.ios('"brand_a" = "Yes";', '"brand_a" = "نعم,";\n"brand_a" = "لا";')
+        self.assertEqual(self.lint(ignore_keys=["brand_*"]), [])
+
+    def test_exclude_matches_a_folder_name_anywhere(self):
+        self.write("App/Sources/ThirdParty/A.swift", 'label.text = "Hello"')
+        self.assertEqual(self.lint(exclude=["ThirdParty"]), [])
+        self.assertEqual(self.lint(exclude=["App/Sources/ThirdParty/"]), [])
+        self.assertEqual(self.rules(exclude=["Third"]), ["hardcoded-text"])
+
+    def test_compose_text_after_other_arguments(self):
+        self.write("app/A.kt", 'fun a() {\n Text(\n modifier = Modifier,\n text = "Hello there",\n )\n val text = "Hello there"\n}')
+        self.assertEqual(self.rules(), ["hardcoded-text"])
+
+    def test_supports_rtl_from_a_resource(self):
+        self.write(
+            "app/src/main/AndroidManifest.xml",
+            f'<manifest {NS}><application android:supportsRtl="@bool/rtl"><activity><intent-filter>'
+            '<category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>',
+        )
+        self.assertEqual(self.rules(), [])
+
+    def test_sarif_paths_are_valid_uris(self):
+        self.write("My App/A.swift", 'label.text = "Hello"')
+        document = json.loads(self.cli("--format", "sarif")[1])
+        uri = document["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        self.assertTrue(uri.endswith("My%20App/A.swift"), uri)
+
+
 class CommandTests(ProjectCase):
     def setUp(self):
         super().setUp()

@@ -1,8 +1,9 @@
 import re
 
 _VARIABLE = re.compile(r"%(?:\d+\$)?#@(\w+)@")
+# Letters such as %o and %c also start ordinary words ("20%off"), so they must stand alone.
 _SPECIFIER = re.compile(
-    r"%(?:(\d+)\$)?[-+0#,(']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|q|L|z|t|j)?([@a-zA-Z])"
+    r"%(?:(\d+)\$)?[-+0#,(']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|q|L|z|t|j)?(?:([@a-zA-Z])(?<![aAbBcCeEgGhHoOpPxX])|([a-zA-Z])(?![a-zA-Z]))"
 )
 _REVERSED = re.compile(r"@%|(?<![A-Za-z])[sd](?:\$\d+)?%")
 _TYPES = {
@@ -27,7 +28,7 @@ def arguments(text, platform):
     found = {name: "plural variable" for name in _VARIABLE.findall(text)}
     following = 1
     for match in _SPECIFIER.finditer(_VARIABLE.sub("", text)):
-        kind = _kind(match.group(2), platform)
+        kind = _kind(match.group(2) or match.group(3), platform)
         if not kind:
             continue
         if match.group(1):
@@ -65,4 +66,4 @@ def reversed_placeholder(text):
 
 def template(text):
     """Replaces placeholders with a marker so interpolated Swift keys can be matched."""
-    return _SPECIFIER.sub("\0", text)
+    return _SPECIFIER.sub("\0", text.replace("%%", "%\u200b")).replace("\u200b", "")

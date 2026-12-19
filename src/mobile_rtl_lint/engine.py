@@ -28,12 +28,15 @@ def _files(root, config):
             and not _excluded(prefix + name, config)
         )
         for name in sorted(names):
-            if not _excluded(prefix + name, config):
+            if not _excluded(prefix + name, config) and os.path.isfile(os.path.join(folder, name)):
                 yield prefix + name
 
 
 def _excluded(path, config):
-    return any(fnmatchcase(path, pattern.rstrip("/")) for pattern in config.exclude)
+    """Patterns without a slash match a file or folder name at any depth."""
+    name = path.rsplit("/", 1)[-1]
+    patterns = (pattern.rstrip("/") for pattern in config.exclude)
+    return any(fnmatchcase(path if "/" in pattern else name, pattern) for pattern in patterns)
 
 
 class Project:

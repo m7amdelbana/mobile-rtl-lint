@@ -73,9 +73,13 @@ def main(argv=None):
     project = Project(arguments.path, config)
     findings = project.run()
     if arguments.write_baseline:
-        with open(arguments.write_baseline, "w", encoding="utf-8") as handle:
-            json.dump({"findings": sorted(f.fingerprint for f in findings)}, handle, ensure_ascii=False, indent=1)
-            handle.write("\n")
+        try:
+            with open(arguments.write_baseline, "w", encoding="utf-8") as handle:
+                json.dump({"findings": sorted(f.fingerprint for f in findings)}, handle, ensure_ascii=False, indent=1)
+                handle.write("\n")
+        except OSError as error:
+            print(f"mobile-rtl-lint: {error}", file=sys.stderr)
+            return 2
         print(f"Recorded {len(findings)} problems in {arguments.write_baseline}.")
         return 0
     findings = subtract_baseline(findings, accepted)

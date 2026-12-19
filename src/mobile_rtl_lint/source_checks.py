@@ -54,7 +54,7 @@ _UIKIT_TEXT = re.compile(
     r"|\.setTitle\(\s*|\bUIAlert(?:Controller|Action)\(\s*title:\s*|\bUIAlertController\([^()]*message:\s*)$"
 )
 _ANDROID_TEXT = re.compile(
-    r"(?:\bText\(\s*(?:text\s*=\s*)?|\.(?:text|hint|title)\s*=\s*|\bcontentDescription\s*=\s*"
+    r"(?:\bText\(\s*(?:text\s*=\s*)?|,\s*text\s*=\s*|\.(?:text|hint|title)\s*=\s*|\bcontentDescription\s*=\s*"
     r"|\.(?:setText|setHint|setTitle|setMessage|setPositiveButton|setNegativeButton|setContentDescription)\(\s*"
     r"|\bToast\.makeText\([^,()]*,\s*)$"
 )
@@ -210,7 +210,7 @@ def check_manifest(path, data):
         node.attrs.get("android:name") == "android.intent.category.LAUNCHER" for node in root.walk()
     )
     for node in root.children:
-        if node.name == "application" and launches and node.attrs.get("android:supportsRtl") != "true":
+        if node.name == "application" and launches and node.attrs.get("android:supportsRtl", "false") == "false":
             yield Finding(
                 "supports-rtl", path, node.line, 'add android:supportsRtl="true", or layouts never mirror', "application"
             )
