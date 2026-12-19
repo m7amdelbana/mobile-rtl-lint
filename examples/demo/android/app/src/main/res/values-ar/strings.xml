@@ -1,0 +1,7 @@
+<resources>
+    <string name="save">حفظ</string>
+    <plurals name="days">
+        <item quantity="one">يوم واحد</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
+</resources>

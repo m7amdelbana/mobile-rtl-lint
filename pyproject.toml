@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mobile-rtl-lint"
+description = "Find Arabic localization and right-to-left layout problems in iOS and Android projects"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Mohamed Elbana" }]
+keywords = ["rtl", "arabic", "localization", "lint", "ios", "android", "swiftui", "compose"]
+dynamic = ["version"]
+
+[project.scripts]
+mobile-rtl-lint = "mobile_rtl_lint.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "mobile_rtl_lint.__version__" }

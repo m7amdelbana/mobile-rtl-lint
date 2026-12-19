@@ -1,0 +1,33 @@
+name: Mobile RTL Lint
+description: Find Arabic localization and right-to-left layout problems in iOS and Android projects
+author: Mohamed Elbana
+branding:
+  icon: align-right
+  color: green
+inputs:
+  path:
+    description: Project folder to check
+    default: "."
+  config:
+    description: Config file (defaults to .rtl-lint.json in the project folder)
+    default: ""
+  baseline:
+    description: Baseline file with problems to hide
+    default: ""
+  fail-on:
+    description: Fail the job on "error", "warning" or "never"
+    default: error
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        arguments=(--format github --fail-on "$INPUT_FAIL_ON")
+        if [ -n "$INPUT_CONFIG" ]; then arguments+=(--config "$INPUT_CONFIG"); fi
+        if [ -n "$INPUT_BASELINE" ]; then arguments+=(--baseline "$INPUT_BASELINE"); fi
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" python3 -m mobile_rtl_lint "${arguments[@]}" -- "$INPUT_PATH"
